@@ -1,6 +1,6 @@
 # Independent deletion controls: implementation in progress
 
-Status, November 22, 2026: **local implementation; hosted controls remain disabled**. The owner has confirmed 36 distinct real isolated database cases, including automatic rotation, registered initial activation and quota concurrency. Automatic rotation is implemented locally with an independent metadata registry, signed scheduler integration and daily resource limits; the actual Cloudflare service contract remains unverified. No real control object, hosted control configuration, registry deployment, recovery authority or control rollout has been created. Existing daily encrypted archives and their monitor keep their deployed configuration. Earlier live read-only capture and fictional B2 transport evidence are recorded below. This is not yet complete live primary-loss recovery readiness.
+Status, November 22, 2026: **local implementation; hosted live controls remain disabled**. The owner has confirmed 36 distinct real isolated database cases, including automatic rotation, registered initial activation and quota concurrency. The independent Cloudflare registry is deployed and its real fixture contract passed initialization, forward publication, concurrent publication and rollback rejection. Its service flag is `1` and live flag remains `0`. No real control object, live registry pointer, recovery authority or control rollout has been created. Existing daily encrypted archives and their monitor keep their deployed configuration. Earlier live read-only capture and fictional B2 transport evidence are recorded below. This is not yet complete live primary-loss recovery readiness.
 
 ## Safety requirement
 
@@ -285,3 +285,61 @@ npx wrangler@4 deploy --config ops/cloudflare/wrangler.control-registry.jsonc
 ```
 
 The owner handles OAuth privately. Report only the new public `https://pdw-staging-control-registry.<subdomain>.workers.dev` origin or a redacted error, never login/callback links, credentials or token output. If narrow authorization is insufficient, inspect the exact endpoint/status before considering any additional grant. Login and scope/keychain behavior are described in Cloudflare's [Wrangler general commands](https://developers.cloudflare.com/workers/wrangler/commands/general/); the [maintained scope catalog](https://github.com/cloudflare/workers-sdk/blob/main/packages/workers-auth/src/core/scopes.ts) describes the requested Workers-scripts scope as covering scripts, Durable Objects, subdomains and triggers. Checked November 22. This checkpoint does not authorize enabling the live registry or sending real control data.
+
+The owner reports completing Wrangler authorization. A read-only dashboard inspection showed exactly two deployed Workers, `pdw-staging-backups` and `pdw-staging-maintenance`; the registry was not listed. The account's observed Workers subdomain is `noelmehari05.workers.dev`, so the expected new origin is `https://pdw-staging-control-registry.noelmehari05.workers.dev` **after** successful deployment, not a verified existing service. An agent-side noninteractive deployment attempt stopped at npm resolution (`ENOTFOUND registry.npmjs.org`) before Wrangler started; it did not deploy anything. The command session has ended. Owner Terminal deployment is needed because the agent command environment cannot reach the npm registry. Do not repeat OAuth authorization merely for this network failure. Both prepared registry flags remain `0`.
+
+## Disabled registry deployment receipt and private secret handoff
+
+The owner subsequently deployed successfully with Wrangler **4.166.0**. Receipt: Worker `pdw-staging-control-registry`, public origin `https://pdw-staging-control-registry.noelmehari05.workers.dev`, version `ffc3ecf1-ffc2-4f93-ad01-c57f6d1e2e47`, upload 8.57 KiB/gzip 2.84 KiB, startup 11 ms. The output confirms the `CONTROL_REGISTRY (ControlRegistry)` Durable Object binding and **both enable variables at `"0"`**. This establishes successful disabled deployment, not a working storage contract or live pointer. The source/test/config changes are now committed locally (only this progress document remains modified); no Render deployment is requested at this checkpoint.
+
+Next, the owner generates a new registry HMAC secret privately. This is not the archive/control encryption key or either B2 application key. On the owner's Mac, this copies a fresh exact 64-hex value without printing it:
+
+```sh
+python3 -c 'import secrets; print(secrets.token_hex(32), end="")' | pbcopy
+```
+
+Paste into the password manager's **password field first, before copying anything else**. Save a separate entry for `https://pdw-staging-control-registry.noelmehari05.workers.dev`, username `pdw-control-registry-signing-v1`. Then run the owner-only hidden-value command:
+
+```sh
+CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler@4 secret put PDW_CONTROL_REGISTRY_SECRET --config ops/cloudflare/wrangler.control-registry.jsonc
+```
+
+Once the hidden prompt appears, copy the saved password from that new manager entry and paste it. Copying the command itself overwrites the clipboard, so the stored entry is the source for that prompt. The agent must not read the clipboard, password entry, credential file or secret value. Report only that upload succeeded, not the value. Cloudflare documents the masked prompt and immediate secret-version deployment in [Wrangler secret commands](https://developers.cloudflare.com/workers/wrangler/commands/workers/#secret-put), checked November 22. This command only installs the signing secret; both enable flags remain off unless separately changed.
+
+Prepared later fixture-only activation (not yet requested or performed): redeploy the same new Worker with `--var PDW_CONTROL_REGISTRY_ENABLED:1 --var PDW_CONTROL_REGISTRY_LIVE_ENABLED:0`. Its signed fixture contract can then be exercised with `PYTHON_DOTENV_DISABLED=1 .venv/bin/python -m backend.app.control_registry --exercise-fixture --origin https://pdw-staging-control-registry.noelmehari05.workers.dev`; it prompts privately for the saved signing secret and writes only a random fictional metadata object. Real registry activation, backend secret entry and the stopped/drained control rollout remain separate gated steps. No live registry has been initialized and no real control data has been uploaded.
+
+The owner now reports completing private signing-secret generation, password-manager storage and upload. The agent has not read the value. Before the real fixture request, the client was tightened to recognize only a correctly authenticated HTTP 409 with the fixed conflict body as a concurrency/rollback rejection; transport/authentication failures cannot count as successful rejection evidence. Failures expose at most a numeric HTTP status. The 31 targeted registry/automatic-hook/operator tests passed and `git diff --check` passed; this client-only change does not require a new Worker code version.
+
+Next owner commands, one at a time:
+
+```sh
+CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx wrangler@4 deploy --config ops/cloudflare/wrangler.control-registry.jsonc --var PDW_CONTROL_REGISTRY_ENABLED:1 --var PDW_CONTROL_REGISTRY_LIVE_ENABLED:0
+```
+
+Wrangler may mask command-line variable values as `"(hidden)"`. Confirm the deployed plaintext values in Cloudflare's Worker Settings instead: service enable `1` and **live enable `0`**, then run:
+
+```sh
+PYTHON_DOTENV_DISABLED=1 .venv/bin/python -m backend.app.control_registry --exercise-fixture --origin https://pdw-staging-control-registry.noelmehari05.workers.dev
+```
+
+Type `TEST REGISTRY FIXTURE`; privately paste the password saved as `pdw-control-registry-signing-v1` when prompted. Share only the final boolean summary or static error/HTTP status. This enables only authenticated fictional routes and writes one random fixture object, not the live registry or any app/source record. Secrets remain outside command arguments/output and are retained across Worker deployments. This activation/test has been prepared but no result has yet been received. Existing Render, maintenance and backup Worker settings are unchanged.
+
+The owner deployed version `83ff3fb5-e38c-4a5a-8061-0e6ac3bbb32a` with the fixture-only overrides. Wrangler 4.166.0 masked both command-line values in its summary. Read-only Cloudflare dashboard verification on November 22 confirmed that version is 100% Ready and its Production Settings show `PDW_CONTROL_REGISTRY_ENABLED = 1`, `PDW_CONTROL_REGISTRY_LIVE_ENABLED = 0`, and the signing secret stored encrypted. No browser settings were changed and no secret was revealed.
+
+The owner then returned the real fixture result: `fixture_scope=true`, `initialization_verified=true`, `forward_publication_verified=true`, `concurrent_publication_verified=true`, `rollback_rejected=true`, `live_registry_written=false`, `source_database_used=false`. This satisfies the fixture-only Cloudflare contract gate. It does not initialize the live registry, upload real controls, prove recovery completeness or enable the backend. Remaining rollout work includes implementation review, a separately saved control-journal encryption key, owner-controlled backend configuration, verified stopped/drained legacy writers, initial baseline delivery/readback and registered activation, followed by observed scheduled rotation/alerts and separately approved retention.
+
+## Post-fixture rollout preparation
+
+Reviewed the bootstrap/operator sequence, automatic handover, transaction lease fencing, deployment pin checks, lifecycle integration and daily budget admission on November 22. This is a focused implementation review, not proof of hosted activation or a completed recovery drill. A fresh offline regression run discovered **429 backend tests: 355 passed, 74 opt-in database cases skipped**. The real database evidence above remains the owner-run evidence; those cases were not rerun by the agent. All **7 registry Worker tests passed**. No hosted settings or source records were changed during this review.
+
+Prepare the remaining private material before scheduling downtime: a new, distinct control-journal AES key saved under `pdw-control-journal-encryption-v1`, the existing separate control writer/reader credentials, the saved registry signing secret and the existing staging application database password. Do not reuse the archive encryption key or registry signing secret as the new journal key. Generate it privately with:
+
+```sh
+python3 -c 'import secrets; print(secrets.token_hex(32), end="")' | pbcopy
+```
+
+Paste directly into a separate password-manager entry's password field before copying any other text. The key is not entered into chat, source files or shell arguments. Store it as `pdw-control-journal-encryption-v1` with the backend origin as its website. Report only that it was saved. The owner subsequently confirmed it is ready; the agent has not requested or read this key.
+
+The subsequent rollout must be staged: commit the latest reviewed source and deploy it with live controls still disabled; verify how Render writers and signed maintenance can be stopped and drained; confirm local/other writers are stopped; then perform the separately confirmed initial prepare/deliver/readback/registered activation. Keep writers stopped through that whole sequence and independently preserve the generated genesis epoch/root. Install matching backend credentials and fixed genesis pins before restarting. A staged anchor fails closed and flag removal is not a rollback procedure. Do not issue bootstrap commands merely because a deployment is Live, or enable the live registry while private material/drain steps are still incomplete. Exact provider controls and activation actions need inspection before that step. Retention changes and any destructive recovery are separate operations.
+
+Read-only Render inspection after the key-storage confirmation showed the last successfully deployed commit is still `c0241c172a31b1189a853a625f9424bca1869930` and no `PDW_CONTROL_` environment variable names are present. Local commit `b993e1e` contains the automatic-control implementation; the client conflict-classification correction, its test and this progress document remain modified. Next owner step: commit these remaining three files as `Verify independent registry conflict handling`, push origin (including the preceding local implementation commit), and deploy the latest commit on Render. Leave control flags absent/default-off, Cloudflare registry live flag at `0`, and existing backup/maintenance settings unchanged. Do not enter the new journal key yet. No Render settings or deployments were changed by the agent at this checkpoint.

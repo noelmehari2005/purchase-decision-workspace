@@ -17,6 +17,15 @@ DOMAIN='PDW-CONTROL-REGISTRY-1'
 MAX_BODY=4096
 
 
+class RegistryConflictError(ControlChangeError):pass
+
+
+class RegistryRequestError(ControlChangeError):
+    def __init__(self,http_status=None):
+        self.http_status=http_status
+        super().__init__('Independent current control pointer could not be confirmed.')
+
+
 def _hex(value,n):return isinstance(value,str) and re.fullmatch('[0-9a-f]{'+str(n)+'}',value) is not None
 def canonical(value):return json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=True)
 def fingerprint(pointer):return hashlib.sha256(canonical(pointer).encode()).hexdigest()
@@ -92,6 +101,7 @@ class RegistryClient:
         self.fixture=fixture
 
     def _request(self,path,body):
+        http_status=None
         try:
             if self.fixture:path=path.replace('/v1/','/v1/fixture/',1)
             raw=canonical(body).encode('ascii')
@@ -104,6 +114,7 @@ class RegistryClient:
             with self.client_factory(timeout=httpx.Timeout(10,connect=5),follow_redirects=False,trust_env=False) as client:
                 with client.stream('POST',self.origin+path,content=raw,headers={'Content-Type':'application/json',
                     'X-PDW-Timestamp':stamp,'X-PDW-Nonce':nonce,'X-PDW-Signature':signature}) as response:
+                    http_status=response.status_code
                     chunks=[];size=0
                     for part in response.iter_bytes():
                         size+=len(part)
@@ -112,7 +123,10 @@ class RegistryClient:
                     content=b''.join(chunks)
                     expected=hmac.new(self.key,f'{DOMAIN}-RESPONSE\n{nonce}\n{response.status_code}\n{hashlib.sha256(content).hexdigest()}'.encode(),hashlib.sha256).hexdigest()
                     actual=response.headers.get('X-PDW-Response-Signature','')
-                    if not hmac.compare_digest(actual,expected) or response.status_code!=200:raise ValueError()
+                    if not hmac.compare_digest(actual,expected):raise ValueError()
+                    if response.status_code==409 and json.loads(content)=={'status':'conflict'}:
+                        raise RegistryConflictError('Independent registry rejected a conflicting publication.')
+                    if response.status_code!=200:raise ValueError()
                     result=json.loads(content)
             if not isinstance(result,dict) or set(result)!={'pointer','etag'}:raise ValueError()
             if result['pointer'] is None:
@@ -122,8 +136,9 @@ class RegistryClient:
             if (pointer['genesis_epoch']!=self.genesis_epoch or pointer['genesis_root_sha256']!=self.genesis_root or
                     result['etag']!=fingerprint(pointer)):raise ValueError()
             return pointer
+        except RegistryConflictError:raise
         except Exception:
-            raise ControlChangeError('Independent current control pointer could not be confirmed.') from None
+            raise RegistryRequestError(http_status) from None
 
     def read(self):
         return self._request('/v1/read',{'genesis_epoch':self.genesis_epoch,'genesis_root_sha256':self.genesis_root})
@@ -148,7 +163,7 @@ def exercise_fixture(origin,secret,*,client_factory=httpx.Client):
     candidates=[next_pointer(initial,secrets.token_hex(16),secrets.token_hex(32),secrets.token_hex(32),3) for _ in range(2)]
     def claim(pointer):
         try:return client.publish(pointer)
-        except ControlChangeError:return None
+        except RegistryConflictError:return None
     with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(claim,candidates))
     winners=[p for p in results if p is not None]
     if len(winners)!=1 or client.read()!=winners[0]:raise ControlChangeError('Fictional concurrent publication check failed.')
@@ -156,7 +171,7 @@ def exercise_fixture(origin,secret,*,client_factory=httpx.Client):
     client.publish(successor)  # Exact repeat must be idempotent.
     rejected=False
     try:client.publish(initial)
-    except ControlChangeError:rejected=True
+    except RegistryConflictError:rejected=True
     if not rejected or client.read()!=successor:raise ControlChangeError('Fictional registry rollback check failed.')
     return {'fixture_scope':True,'initialization_verified':True,'forward_publication_verified':True,
             'concurrent_publication_verified':True,'rollback_rejected':True,
@@ -177,8 +192,10 @@ def main():
         if input('Type TEST REGISTRY FIXTURE for one attempt: ')!='TEST REGISTRY FIXTURE':print('Cancelled.');return 1
         secret=getpass.getpass('Independent CONTROL REGISTRY signing secret (64 hex, hidden): ')
         print(json.dumps(exercise_fixture(args.origin,secret)));return 0
-    except (Exception,KeyboardInterrupt):
-        print('Registry fixture not confirmed. No live registry or source data write was requested.');return 1
+    except (Exception,KeyboardInterrupt) as error:
+        status=getattr(error,'http_status',None)
+        diagnostic=' HTTP='+str(status)+'.' if type(status) is int and 100<=status<=599 else ''
+        print('Registry fixture not confirmed.'+diagnostic+' No live registry or source data write was requested.');return 1
 
 
 if __name__=='__main__':raise SystemExit(main())

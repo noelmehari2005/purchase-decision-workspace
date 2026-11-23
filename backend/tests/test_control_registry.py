@@ -85,5 +85,18 @@ class RegistryTests(unittest.TestCase):
             self.assertEqual(registry.main(),1)
         secret.assert_not_called();exercise.assert_not_called()
 
+    def test_only_authenticated_conflict_is_classified_as_rollback_rejection(self):
+        def conflict(request):
+            raw=b'{"status":"conflict"}'
+            message=f'{registry.DOMAIN}-RESPONSE\n'+request.headers['X-PDW-Nonce']+'\n409\n'+hashlib.sha256(raw).hexdigest()
+            signature=hmac.new(self.key,message.encode(),hashlib.sha256).hexdigest()
+            return httpx.Response(409,content=raw,headers={'X-PDW-Response-Signature':signature})
+        with self.assertRaises(registry.RegistryConflictError):self.client(conflict).publish(self.pointer)
+        with self.assertRaises(registry.RegistryRequestError) as error:
+            self.client(lambda request:httpx.Response(409,json={'status':'conflict'})).publish(self.pointer)
+        self.assertEqual(error.exception.http_status,409)
+        def offline(request):raise RuntimeError('PRIVATE details')
+        with self.assertRaises(registry.RegistryRequestError):self.client(offline).publish(self.pointer)
+
 
 if __name__=='__main__':unittest.main()
