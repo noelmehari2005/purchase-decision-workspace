@@ -2,7 +2,11 @@
 
 A purchase decision and planning application, beginning with laptops for programming. Help users assess their current laptop, compare replacements against their needs, and explore a purchase plan they control.
 
-**Status: local implementation, milestones 1–7.** React/TypeScript and Python/FastAPI support the fictional/manual laptop journey, comparison, and savings plans. MongoDB now stores working decisions and immutable historical reviews. Auth0 email/password accounts, verified owner access, session handling, and the local save/sign-out/re-login journey are now verified; see the [account setup guide](docs/auth0-setup.md) and [milestone 3 evidence](docs/implementation-milestone-3.md). Reviewed Icecat imports now support links, IDs, and exact brand/part-number lookup; see [milestone 4](docs/implementation-milestone-4.md) for configuration and limits. Saved-data JSON export is implemented and verified ([milestone 5](docs/implementation-milestone-5.md)); workspace deletion and 30-day account recovery are implemented ([milestone 6](docs/implementation-milestone-6.md)); notification/provider-cleanup configuration, deployment and verified backup retention remain pending; version 1 is still in progress. [Local readiness, keyboard/mobile checks and dependency audits](docs/implementation-milestone-7.md) record the latest verification pass and remaining release limits.
+**Status, November 23, 2026: controlled staging deployed; release verification in progress.** The app supports laptop assessment, reviewed Icecat imports, comparison, savings plans, private revisioned workspaces, historical reviews and JSON export. Hosted sign-in, persistence, encrypted backups, independent deletion controls and an isolated off-site recovery drill have been exercised. Scheduled account maintenance remains check-only; first real journal rotation, expiration evidence and broader release checks remain open.
+
+**For employers and developers:** start with the [project checkpoints](docs/project-checkpoints.md) for the system diagram, verified outcomes, recovery/deletion boundaries and remaining work. Follow its evidence links for detailed implementation and operational records.
+
+For routine checks, incident handling and key renewal, use the [operator checklist](docs/operator-checklist.md).
 
 Start with the [local development guide](docs/development.md), then review [milestone 1 evidence](docs/implementation-evidence.md) and [saved-workspace evidence and limitations](docs/implementation-milestone-2.md).
 
@@ -29,11 +33,11 @@ The [wireframe sources](docs/wireframes/README.md) preserve the interactive desi
 - React + TypeScript frontend.
 - Python + FastAPI backend with REST APIs.
 - MongoDB for application records.
-- Docker for eventual local packaging; AWS is an eventual hosting direction, not a selected deployment architecture.
-- Email-and-password authentication through an established provider; Auth0 is the recommended integration direction, pending configuration and plan checks.
+- Docker Compose for local development and disposable database/recovery checks.
+- Auth0 email/password authentication with verified, approved tester access in staging.
 - Open Icecat for API-first specification imports, with manual completion for missing or unavailable information.
 
-MongoDB persistence is local and uses server-derived account ownership in Auth0 mode. An explicit legacy local mode retains the earlier fictional development records separately; it never becomes a fallback on authentication failure. Docker Compose supplies the local database. The manual evaluator can still run without it. Dependency locks and automated tests are included. No cloud infrastructure has been provisioned or code deployed.
+Controlled staging uses GitHub Pages for the frontend, Render for FastAPI, Atlas for MongoDB, Cloudflare for scheduling and the signed epoch registry, B2 for encrypted backup/control objects, and Healthchecks for independent alerts. Server-derived account ownership separates saved workspaces. An explicit legacy local mode retains fictional development records separately and never becomes a fallback on authentication failure. Dependency locks and automated tests are included. See [project checkpoints](docs/project-checkpoints.md) for current evidence and service limits; free-plan use is not a guarantee of future pricing or production readiness.
 
 ## Provider clarification and remaining work
 
