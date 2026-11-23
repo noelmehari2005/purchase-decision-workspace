@@ -143,6 +143,9 @@ class MongoRepository:
 
     def delete(self, owner, decision_id, expected):
         from pymongo import ReturnDocument
+        from .control_hooks import configured_controls
+        controls=configured_controls(self.database)
+        if controls is not None:return controls.delete_workspace(owner,decision_id,expected)
         row=self.decisions.find_one({'_id':f'{owner}:{decision_id}','owner_id':owner})
         if not row:raise StorageError(404,'not_found','This workspace was not found.')
         if row.get('deleted') is not True:
@@ -154,6 +157,9 @@ class MongoRepository:
         self._cleanup_workspace(row)
 
     def _cleanup_workspace(self, row):
+        from .control_hooks import configured_controls
+        controls=configured_controls(self.database)
+        if controls is not None:controls.check_workspace_cleanup(row)
         self.database.deletion_ledger.update_one({'_id':'workspace:'+row['_id']},{'$setOnInsert':{
             'kind':'workspace','owner_id':row['owner_id'],'decision_id':row['id'],'deleted_at':row['deleted_at']}},upsert=True)
         self.snapshots.delete_many({'owner_id':row['owner_id'],'decision_id':row['id']})

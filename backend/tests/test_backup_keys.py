@@ -11,7 +11,7 @@ STAMP=1_795_000_000
 
 class BackupKeyTests(unittest.TestCase):
     def setUp(self):
-        self.calls=[];self.change={};self.account=keys.ACCOUNT_ID;self.authorized=True
+        self.calls=[];self.change={};self.account=keys.ACCOUNT_ID;self.authorized=True;self.prefix='archives/'
 
     def handler(self,request):
         self.calls.append(request)
@@ -20,7 +20,7 @@ class BackupKeyTests(unittest.TestCase):
                 'apiInfo':{'storageApi':{'apiUrl':'https://api005.backblazeb2.com',
                                        'allowed':{'capabilities':['writeKeys'] if self.authorized else []}}}})
         body=json.loads(request.content)
-        self.assertEqual(body['bucketIds'],[BUCKET_ID]);self.assertEqual(body['namePrefix'],'archives/')
+        self.assertEqual(body['bucketIds'],[BUCKET_ID]);self.assertEqual(body['namePrefix'],self.prefix)
         self.assertEqual(body['validDurationInSeconds'],90*86400)
         return httpx.Response(200,json={**body,'applicationKeyId':'fake-new-id','applicationKey':'fake-new-secret',
                                        'expirationTimestamp':(STAMP+keys.DURATION)*1000,**self.change})
@@ -56,3 +56,13 @@ class BackupKeyTests(unittest.TestCase):
     def test_unknown_purpose_fails_before_authentication(self):
         with self.assertRaises(BackupStorageError):keys.create_key('id','secret','admin',client_factory=self.factory)
         self.assertEqual(self.calls,[])
+
+    def test_control_pair_has_separate_prefix_names_and_same_minimal_capabilities(self):
+        self.prefix='controls/'
+        for kind in ('writer','reader'):
+            self.calls=[]
+            result=keys.create_key('master-id','master-secret',kind,purpose='control',client_factory=self.factory,clock=STAMP)
+            self.assertEqual(result['namePrefix'],'controls/')
+            self.assertEqual(result['keyName'],'pdw-staging-control-'+kind)
+            self.assertEqual(set(result['capabilities']),set(keys.CAPABILITIES[kind]))
+        with self.assertRaises(BackupStorageError):keys.create_key('id','secret','writer',purpose='other',client_factory=self.factory)

@@ -21,9 +21,9 @@ def encryption_key(value):
     return bytes.fromhex(value)
 
 
-def capture_staging(password,key,*,client_factory=MongoClient,capture=capture_archive):
-    """Verify the dedicated principal has exactly the intended read-only role."""
-    if not isinstance(password,str) or not password or not isinstance(key,bytes) or len(key)!=32:
+def read_staging(password,reader,*,client_factory=MongoClient):
+    """Run a bounded internal reader only after verifying the exact read role."""
+    if not isinstance(password,str) or not password:
         raise BackupError('Backup credentials are incomplete.')
     uri='mongodb+srv://'+USER+':'+quote(password,safe='')+'@'+HOST+'/?authSource=admin&retryWrites=false'
     try:
@@ -33,11 +33,18 @@ def capture_staging(password,key,*,client_factory=MongoClient,capture=capture_ar
             if (auth.get('authenticatedUsers')!=[{'user':USER,'db':'admin'}] or
                     auth.get('authenticatedUserRoles')!=[{'role':'read','db':DATABASE}]):
                 raise BackupError('Dedicated read-only backup role was not confirmed.')
-            return capture(client[DATABASE],key,SOURCE)
+            return reader(client[DATABASE])
     except BackupError:
         raise
     except Exception:
         raise BackupError('Staging database connection or authentication failed.') from None
+
+
+def capture_staging(password,key,*,client_factory=MongoClient,capture=capture_archive):
+    """Verify the dedicated principal has exactly the intended read-only role."""
+    if not isinstance(key,bytes) or len(key)!=32:
+        raise BackupError('Backup credentials are incomplete.')
+    return read_staging(password,lambda db:capture(db,key,SOURCE),client_factory=client_factory)
 
 
 def main():

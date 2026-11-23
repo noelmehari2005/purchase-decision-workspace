@@ -1,0 +1,20 @@
+# Isolated fictional transaction tests; never mounts the app's MongoDB volume.
+name: pdw-control-tests
+services:
+  control-test-mongodb:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "pdw-control-test", "--bind_ip_all", "--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      - "127.0.0.1:27018:27017"
+    tmpfs:
+      - /data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'try { if (!db.hello().setName) { rs.initiate({_id:"pdw-control-test",members:[{_id:0,host:"localhost:27017"}]}); } quit(db.hello().isWritablePrimary ? 0 : 1); } catch (e) { quit(1); }'
+      interval: 2s
+      timeout: 5s
+      retries: 30

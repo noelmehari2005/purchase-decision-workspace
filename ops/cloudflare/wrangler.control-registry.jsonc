@@ -1,0 +1,14 @@
+{
+  "name": "pdw-staging-control-registry",
+  "account_id": "13da8e9cbcffd22f8cd57ebfd1820138",
+  "main": "control-registry.mjs",
+  "compatibility_date": "2026-11-22",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": { "PDW_CONTROL_REGISTRY_ENABLED": "0", "PDW_CONTROL_REGISTRY_LIVE_ENABLED": "0" },
+  "durable_objects": {
+    "bindings": [{ "name": "CONTROL_REGISTRY", "class_name": "ControlRegistry" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ControlRegistry"] }],
+  "observability": { "enabled": false }
+}

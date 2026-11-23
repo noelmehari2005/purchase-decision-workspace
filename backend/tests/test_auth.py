@@ -20,6 +20,7 @@ from backend.tests.test_storage import MemoryRepository,state_fixture
 class SessionRules(unittest.TestCase):
     def setUp(self):
         self.db=MagicMock()
+        self.db.control_journal_state.find_one.return_value=None
         self.store=IdentityStore(self.db)
         self.user={'_id':'owner-a','state':'active','subject':'auth0|a','email':'a@example.com','email_verified':True}
         self.record={'_id':digest('cookie-a'),'owner_id':'owner-a','created_at':100,'auth_time':99,

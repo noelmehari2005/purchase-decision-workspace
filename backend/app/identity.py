@@ -32,6 +32,7 @@ def credential_version(value):
 
 class IdentityStore:
     def __init__(self, database):
+        self.database=database
         self.users=database.users
         self.ledger=database.deletion_ledger
         self.sessions=database.app_sessions
@@ -66,9 +67,14 @@ class IdentityStore:
             raise StorageError(401,'fresh_auth_required','Sign in again after changing your password.')
         # Issuer + subject identifies a user. Email is never an ownership/linking key.
         owner='user_'+digest(issuer+'\0'+subject)
+        from .control_hooks import assert_session_policy
+        assert_session_policy(self.database,owner)
         marker=self.ledger.find_one({'_id':'account:'+owner})
         if marker and marker.get('kind')=='account':
             raise StorageError(403,'account_restricted','This account is no longer available.')
+        from .control_hooks import configured_controls
+        controls=configured_controls(self.database)
+        if controls is not None:controls.register(owner,issuer,subject,email,verified,stamp)
         from pymongo.errors import DuplicateKeyError
         try:
             self.users.update_one({'_id':owner,'state':{'$in':['active','pending_deletion']}},
@@ -94,6 +100,8 @@ class IdentityStore:
         if stamp>=record['absolute_until'] or stamp-record['last_active']>=IDLE_SECONDS:
             self.revoke(token)
             raise StorageError(401,'session_expired','Your session expired. Sign in again to reopen saved work.')
+        from .control_hooks import assert_session_policy
+        assert_session_policy(self.database,record['owner_id'])
         user=self.users.find_one({'_id':record['owner_id']})
         marker=self.ledger.find_one({'_id':'account:'+record['owner_id']})
         if marker and marker.get('kind')=='account':

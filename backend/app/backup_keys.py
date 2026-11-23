@@ -15,12 +15,13 @@ DURATION=90*86400
 CAPABILITIES={'writer':['listBuckets','writeFiles'], 'reader':['listBuckets','listFiles','readFiles']}
 
 
-def create_key(master_id,master_key,kind,*,client_factory=httpx.Client,clock=None):
+def create_key(master_id,master_key,kind,*,client_factory=httpx.Client,clock=None,purpose='archive'):
     """One exact scoped key, one attempt. Caller privately handles returned key."""
-    if kind not in CAPABILITIES:
+    if kind not in CAPABILITIES or purpose not in ('archive','control'):
         raise BackupStorageError('Unsupported backup key purpose.')
     _token(master_id);_token(master_key)
     stamp=time.time() if clock is None else clock
+    prefix=PREFIX if purpose=='archive' else 'controls/'
     try:
         with client_factory(timeout=httpx.Timeout(30,connect=10),follow_redirects=False,trust_env=False) as client:
             auth=_json(client,'GET',AUTHORIZE,auth=httpx.BasicAuth(master_id,master_key))
@@ -28,13 +29,13 @@ def create_key(master_id,master_key,kind,*,client_factory=httpx.Client,clock=Non
             if auth.get('accountId')!=ACCOUNT_ID or 'writeKeys' not in api['allowed']['capabilities']:
                 raise BackupStorageError('B2 account or key-creation permission rejected.')
             requested={'accountId':ACCOUNT_ID,'capabilities':CAPABILITIES[kind],
-                       'keyName':'pdw-staging-archive-'+kind,'bucketIds':[BUCKET_ID],
-                       'namePrefix':PREFIX,'validDurationInSeconds':DURATION}
+                       'keyName':'pdw-staging-'+purpose+'-'+kind,'bucketIds':[BUCKET_ID],
+                       'namePrefix':prefix,'validDurationInSeconds':DURATION}
             result=_json(client,'POST',_endpoint(api['apiUrl'])+'/b2api/v4/b2_create_key',
                          headers={'Authorization':_token(auth['authorizationToken'])},json=requested)
             expires=result.get('expirationTimestamp')
             if (result.get('accountId')!=ACCOUNT_ID or result.get('bucketIds')!=[BUCKET_ID] or
-                    result.get('namePrefix')!=PREFIX or result.get('keyName')!=requested['keyName'] or
+                    result.get('namePrefix')!=prefix or result.get('keyName')!=requested['keyName'] or
                     not isinstance(result.get('capabilities'),list) or
                     set(result['capabilities'])!=set(CAPABILITIES[kind]) or
                     type(expires) not in (int,float) or not math.isfinite(expires) or
@@ -52,25 +53,29 @@ def main():
     import argparse
     import getpass
     import sys
-    parser=argparse.ArgumentParser(description='Create exact B2 archive writer and reader keys privately, valid 90 days.')
-    parser.add_argument('--create-pair',action='store_true',required=True)
-    parser.parse_args()
+    parser=argparse.ArgumentParser(description='Create exact B2 writer and reader keys privately, valid 90 days.')
+    mode=parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--create-pair',action='store_true')
+    mode.add_argument('--create-control-pair',action='store_true')
+    args=parser.parse_args()
+    purpose='control' if args.create_control_pair else 'archive'
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print('Run privately in an interactive Terminal; do not redirect or share this credential output.')
         return 1
-    print('Creates two 90-day keys for only this B2 bucket and archives/ prefix.')
+    print('Creates two 90-day keys for only this B2 bucket and '+('controls/' if purpose=='control' else PREFIX)+' prefix.')
     print('Writer: upload only plus scoped bucket listing. Reader: read/list only.')
     print('Neither key can delete files, change bucket settings or create other keys.')
     print('Your master key is used only for B2 authorization/key creation, never saved or printed.')
     print('NEW credentials will be displayed here. Do not copy terminal output into chat or screenshots.')
     try:
-        if input('Type CREATE BACKUP KEYS to authorize these grants: ')!='CREATE BACKUP KEYS':
+        confirmation='CREATE CONTROL KEYS' if purpose=='control' else 'CREATE BACKUP KEYS'
+        if input('Type '+confirmation+' to authorize these grants: ')!=confirmation:
             print('Cancelled; no request made.')
             return 1
         master_id=getpass.getpass('Paste B2 Master keyID (hidden): ')
         master_key=getpass.getpass('Paste its complete Master applicationKey (hidden): ')
         for kind in ('writer','reader'):
-            result=create_key(master_id,master_key,kind)
+            result=create_key(master_id,master_key,kind,purpose=purpose)
             print('\nSAVE PRIVATELY: '+result['keyName'])
             print('keyID: '+result['applicationKeyId'])
             print('applicationKey: '+result['applicationKey'])

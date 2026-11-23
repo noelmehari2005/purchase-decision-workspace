@@ -35,6 +35,9 @@ class AccountLifecycle:
             current=self.users.find_one({'_id':user['_id']})
             if current and current.get('state')=='pending_deletion':return status(current,stamp)
             raise StorageError(409,'account_changed','Your account changed. Check its status again.')
+        from .control_hooks import configured_controls
+        controls=configured_controls(self.database)
+        if controls is not None:return controls.request(user,request_id,clock)
         generation=secrets.token_hex(16)
         row=self.users.find_one_and_update({'_id':user['_id'],'state':'active',
             'lifecycle_version':user.get('lifecycle_version')},
@@ -52,6 +55,9 @@ class AccountLifecycle:
 
     def restore(self,user,clock=None):
         from pymongo import ReturnDocument
+        from .control_hooks import configured_controls
+        controls=configured_controls(self.database)
+        if controls is not None:return controls.restore(user,clock)
         stamp=time.time() if clock is None else clock
         row=self.users.find_one_and_update({'_id':user['_id'],'state':'pending_deletion',
             'deletion_id':user.get('deletion_id'),'delete_after':{'$gt':stamp}},
@@ -66,6 +72,10 @@ class AccountLifecycle:
 
     def purge_due(self,delete_identity,limit=25,clock=None,progress=None,should_continue=None):
         from pymongo import ReturnDocument
+        if should_continue and not should_continue():return {'completed':0,'retry_pending':0}
+        from .control_hooks import configured_controls
+        controls=configured_controls(self.database)
+        if controls is not None:return controls.purge_due(delete_identity,limit,clock,progress,should_continue)
         stamp=time.time() if clock is None else clock
         counts={'completed':0,'retry_pending':0}
         candidates=self.users.find({'$or':[{'state':'pending_deletion','delete_after':{'$lte':stamp}},

@@ -1,6 +1,22 @@
 # Encrypted backup and isolated restore preparation
 
-Status: the first real encrypted staging snapshot was uploaded and its isolated local restore verified on November 20, 2026. Physical expiration has not yet been verified; no recurring backup/expiry guarantee is enabled. The hosted app and its check-only scheduler are unchanged.
+Status: the first real encrypted staging snapshot was uploaded and its isolated local restore verified on November 20, 2026. Daily scheduling and its first acknowledged upload plus independent heartbeat were verified on November 21; see [scheduled backup setup](scheduled-backups-setup.md). The owner also verified the new scheduled archive's isolated downloaded restore. Physical expiration and independent durable current controls remain unverified. Account-maintenance scheduling remains check-only.
+
+## November 21 retention and scheduled receipt check
+
+Read-only B2 inspection confirmed the original 311-byte fictional probe remains present, with upload time November 20 at 20:18 Pacific. The bucket still has both approved rules: `archives/` hide 27/delete 1, and the exact probe prefix hide 1/delete 1. No rule or file was changed. At roughly one day old, the probe has not yet completed its multi-day expiry window; absence/removal is not verified. A complete all-version check remains necessary once lifecycle processing has had time to finish. Overlapping prefixes apply the smallest non-null property values according to [B2 lifecycle documentation](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules).
+
+B2 independently lists `archives/8d8d4971128a4c46ae6f02492a99618f.pdwbackup`, uploaded November 21 at 20:56 Pacific. A read-only Atlas query of `system_status` for `_id=backup_run_2026-11-22` confirmed `status=accepted`, 8,025 bytes, SHA-256 `64aaa40ec126afc32095da694c1a2bb3eb48b5f1b2a800762a91404b286e277c`, and `writer_rotation_due=false`. The record uses the UTC date, while the upload is dated November 21 in Pacific time. No application records, credentials or sessions were opened. This receipt supplied the independent expected fingerprint for the owner-run restore drill below.
+
+```sh
+cd ~/Documents/Portfolio/purchase-decision-workspace
+docker compose up -d mongodb
+.venv/bin/python -m backend.app.backup_recovery --file archives/8d8d4971128a4c46ae6f02492a99618f.pdwbackup --sha256 64aaa40ec126afc32095da694c1a2bb3eb48b5f1b2a800762a91404b286e277c
+```
+
+Type `RESTORE LOCAL DRILL`, then enter the saved backup encryption key, `pdw_staging_backup` database password, B2 restricted reader keyID and reader applicationKey privately. The existing bounded drill reads fresh controls, restores into a new random local quarantine, verifies access/session exclusions and removes only that disposable target. No Atlas/B2 writes or live application restore are requested. Share only its final safe summary.
+
+The owner completed this scheduled-archive drill and reported: download SHA-256 verified, archive authenticated, restore verified, one visible workspace, zero reviews, zero restored sessions, current controls applied, live access disabled, no Atlas writes requested, and disposable target removed. `expiry_verified=false` correctly leaves retention unverified. `recurring_backup_enabled=false` describes this one-off CLI drill: it does not enable scheduling or report the hosted scheduler configuration. The separate hosted schedule remains enabled based on its own deployment evidence. This drill still relies on live Atlas for fresh deletion controls and does not establish complete primary-loss recovery.
 
 ## Off-site storage setup progress
 

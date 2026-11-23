@@ -57,7 +57,14 @@ def trigger(request:Request):
                 nonces.insert_one({'_id':digest,'expires_at':datetime.fromtimestamp(time.time()+300,timezone.utc)})
             except DuplicateKeyError:
                 raise StorageError(409,'maintenance_replay','This maintenance request was already used.') from None
-            return run(database,mode=mode,limit=1,budget_seconds=35)
+            result=run(database,mode=mode,limit=1,budget_seconds=35)
+            if result.get('status')=='ok' and mode!='email-test':
+                from .control_automatic_job import run as automatic_controls
+                automatic=automatic_controls(database)
+                if automatic['status']!='disabled':
+                    result={**result,'control_rotation':automatic,
+                            'status':'ok' if automatic['status']=='ok' else 'attention'}
+            return result
     except StorageError:raise
     except Exception as error:
         # Never log credentials, request headers, identities or exception messages.

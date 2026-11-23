@@ -118,6 +118,18 @@ def restore_plan(payload,controls,clock=None):
         raise BackupError('A fresh matching control set is required.')
     current={'users':controls.get('users'),'deletion_ledger':controls.get('deletion_ledger'),
              'decisions':[],'snapshots':[]}
+    return _suppression_plan(payload,current,stamp)
+
+
+def _suppression_plan(payload,current,stamp):
+    """Shared suppression only; callers separately establish control authority.
+
+    The offline journal caller is quarantine-only and grants no live authority.
+    Never construct a fake fresh captured_at to use the online entry point.
+    """
+    validate_collections(payload['collections'])
+    if not finite(stamp) or not finite(payload.get('expires_at')) or stamp>=payload['expires_at']:
+        raise BackupError('Expired archive cannot be restored.')
     validate_collections(current)
     markers={row['_id']:deepcopy(row) for row in payload['collections']['deletion_ledger']}
     for latest in current['deletion_ledger']:

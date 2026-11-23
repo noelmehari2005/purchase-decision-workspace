@@ -92,6 +92,16 @@ class TriggerTests(unittest.TestCase):
             self.assertEqual(self.client.post(api.PATH,headers=signed_headers(),json={'mode':'cleanup'}).status_code,200)
         self.assertEqual(self.run.call_args.kwargs['mode'],'email-test')
 
+    def test_control_rotation_attention_or_failure_cannot_report_success(self):
+        with patch('backend.app.control_automatic_job.run',return_value={'status':'attention','keys_rotation_due':True}) as automatic:
+            result=self.client.post(api.PATH,headers=signed_headers())
+            self.assertEqual(result.status_code,200);self.assertEqual(result.json()['status'],'attention')
+            automatic.assert_called_once_with(self.repository.return_value.database)
+        with patch('backend.app.control_automatic_job.run',side_effect=RuntimeError('PRIVATE registry error')):
+            with self.assertLogs('pdw.maintenance',level='WARNING'):
+                result=self.client.post(api.PATH,headers=signed_headers(nonce='c'*32))
+            self.assertEqual(result.status_code,503);self.assertNotIn('PRIVATE',result.text)
+
     def test_failure_response_and_logs_exclude_private_details(self):
         self.run.side_effect=RuntimeError('SECRET database-uri person@example.com')
         with self.assertLogs('pdw.maintenance',level='WARNING') as logs:

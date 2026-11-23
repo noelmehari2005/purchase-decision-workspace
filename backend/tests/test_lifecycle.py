@@ -23,7 +23,8 @@ class LifecycleUnitTests(unittest.TestCase):
         self.assertEqual(service.request(user,uuid4(),clock=100)['delete_after'],1000)
         db.users.find_one_and_update.assert_not_called()
     def test_restore_is_atomic_before_deadline_and_revokes_sessions(self):
-        db=MagicMock();service=AccountLifecycle(db);db.users.find_one_and_update.return_value={'state':'active'}
+        db=MagicMock();db.control_journal_state.find_one.return_value=None
+        service=AccountLifecycle(db);db.users.find_one_and_update.return_value={'state':'active'}
         service.restore({'_id':'a','deletion_id':'request'},clock=1000)
         query=db.users.find_one_and_update.call_args.args[0]
         self.assertEqual(query['state'],'pending_deletion');self.assertEqual(query['delete_after'],{'$gt':1000})
