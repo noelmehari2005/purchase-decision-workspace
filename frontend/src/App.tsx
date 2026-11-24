@@ -4,6 +4,7 @@ import { CandidateEditor, PlanSummary, TextField } from './components'
 import { requestEvaluation } from './api'
 import { WorkspaceStorage } from './WorkspaceStorage'
 import {deployment} from './deployment'
+import {protectUnsavedChanges,workspaceFingerprint} from './unsavedChanges'
 import { evaluationInput, initialRecords, money, newLaptop } from './model'
 import type { CandidateRecord, CandidateResult, Evaluation, Group, Importance, LaptopDraft, PlanForm, RequirementForm, WorkspaceState } from './model'
 
@@ -16,7 +17,7 @@ const initialPlan: PlanForm = {savings: '300', contribution: '150', firstDate: '
   essential: false, useBudget: false, income: '1600', housing: '700', food: '250', transportation: '180',
   other: '120', goals: '150', buffer: '50', useScenario: false, category: 'transportation', reduction: '40', allocation: '40'}
 
-function App({storageAllowed=true,accountMode='local'}:{storageAllowed?:boolean;accountMode?:'local'|'auth0'}) {
+function App({storageAllowed=true,accountMode='local',onUnsavedChange}:{storageAllowed?:boolean;accountMode?:'local'|'auth0';onUnsavedChange?:(dirty:boolean)=>void}) {
   const [step, setStep] = useState(0)
   const [editorEpoch,setEditorEpoch]=useState(0)
   const [title, setTitle] = useState('Alex’s laptop decision')
@@ -69,7 +70,16 @@ function App({storageAllowed=true,accountMode='local'}:{storageAllowed?:boolean;
 
   const workspace: WorkspaceState = useMemo(()=>({schemaVersion:1, title, timezone, tasks, customNeeds, requirements, preferences, records, plan, outcome, reason}),
     [title,timezone,tasks,customNeeds,requirements,preferences,records,plan,outcome,reason])
+  // Start with the untouched example, then advance only on an acknowledged save/load.
+  const currentFingerprint = useMemo(()=>workspaceFingerprint(workspace),[workspace])
+  const [preserved,setPreserved] = useState(currentFingerprint)
+  const unsavedChanges = currentFingerprint!==preserved
+  useEffect(()=>protectUnsavedChanges(window,unsavedChanges),[unsavedChanges])
+  useEffect(()=>{onUnsavedChange?.(unsavedChanges)},[onUnsavedChange,unsavedChanges])
+  useEffect(()=>()=>onUnsavedChange?.(false),[onUnsavedChange])
+  const workspaceSaved = useCallback((state:WorkspaceState)=>setPreserved(workspaceFingerprint(state)),[])
   const loadWorkspace = useCallback((state: WorkspaceState)=>{
+    setPreserved(workspaceFingerprint(state))
     setFocusCandidate(null)
     setEditorEpoch(value=>value+1)
     setTitle(state.title); setTimezone(state.timezone); setTasks(state.tasks); setCustomNeeds(state.customNeeds)
@@ -152,9 +162,10 @@ function App({storageAllowed=true,accountMode='local'}:{storageAllowed?:boolean;
           'Add exact configurations. Review each laptop before comparing.', 'Separate suitability, tradeoffs, and purchase timing.',
           'Capture your reasoning, including what remains uncertain.',
         ][step]}</p></div>
-      <div className="prototype-note">Alex’s fictional example is prefilled. Review the example and change it to explore your needs. Saving is always explicit. Unsaved changes are lost on reload or sign-out.</div>
+      <div className="prototype-note">Alex’s fictional example is prefilled. Review the example and change it to explore your needs. Saving is always explicit. Save changes before leaving, reloading or signing out.</div>
 
-      {storageAllowed && <WorkspaceStorage accountMode={accountMode} state={workspace} onLoad={loadWorkspace} onReady={storageReady} onTitle={setTitle} onTimezone={setTimezone}/> }
+      {unsavedChanges && <p className="notice" role="status">{storageAllowed?'You have unsaved changes. Save your workspace before leaving or reloading.':'You have unsaved demo changes. Cancel the leave warning to keep editing; leaving or reloading discards them. Account saving is available only when signed in.'}</p>}
+      {storageAllowed && <WorkspaceStorage accountMode={accountMode} state={workspace} onLoad={loadWorkspace} onSaved={workspaceSaved} hasUnsavedChanges={unsavedChanges} onReady={storageReady} onTitle={setTitle} onTimezone={setTimezone}/> }
       {!storageAllowed && <p className="notice">Fictional demo · changes stay in this tab. Sign in with a verified email to save a private workspace.</p>}
       {restoring && <p role="status" className="notice">Restoring your saved workspace…</p>}
       <div inert={restoring}>

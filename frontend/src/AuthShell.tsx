@@ -22,6 +22,7 @@ export default function AuthShell({hosted}:{hosted?:{login:(signup?:boolean)=>vo
   const [notice,setNotice]=useState(new URLSearchParams(window.location.search).has('auth_error')?'Sign-in did not complete. Please try again.':'')
   const [email,setEmail]=useState('')
   const [busy,setBusy]=useState(false)
+  const [unsavedChanges,setUnsavedChanges]=useState(false)
   const stateRef=useRef<SessionStatus|null>(null)
   const generation=useRef(0)
   const loading=useRef(false)
@@ -102,6 +103,7 @@ export default function AuthShell({hosted}:{hosted?:{login:(signup?:boolean)=>vo
   },[refresh])
 
   async function logout() {
+    if (unsavedChanges && !window.confirm('Sign out and discard unsaved changes? Cancel to keep editing and save first.')) return
     setBusy(true);setError('')
     try {
       await storageRequest('/auth/logout','POST',{})
@@ -141,6 +143,6 @@ export default function AuthShell({hosted}:{hosted?:{login:(signup?:boolean)=>vo
         generation.current++;clearAddress();apply({mode:'auth0',configured:true,authenticated:false});setNotice(message);setError('')
       }}/>}
     </section>
-    {status && status.account_state!=='pending_deletion' && <App key={workspaceIdentity(status)} storageAllowed={!!allowed} accountMode={status.mode}/>}
+    {status && status.account_state!=='pending_deletion' && <App key={workspaceIdentity(status)} storageAllowed={!!allowed} accountMode={status.mode} onUnsavedChange={setUnsavedChanges}/>}
   </>
 }

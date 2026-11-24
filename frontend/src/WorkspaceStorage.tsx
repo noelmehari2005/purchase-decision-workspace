@@ -15,9 +15,10 @@ const address = (id:string) => {
   url.searchParams.set('decision',id)
   window.history.replaceState(null,'',url)
 }
-export function WorkspaceStorage({state,onLoad,onReady,onTitle,onTimezone,accountMode}: {
+export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady,onTitle,onTimezone,accountMode}: {
   accountMode:'local'|'auth0';
   state:WorkspaceState; onLoad:(state:WorkspaceState)=>void; onReady:()=>void;
+  onSaved:(state:WorkspaceState)=>void; hasUnsavedChanges:boolean;
   onTitle:(title:string)=>void; onTimezone:(timezone:string)=>void;
 }) {
   const [saved,setSaved] = useState<SavedWorkspace|null>(null)
@@ -83,6 +84,7 @@ export function WorkspaceStorage({state,onLoad,onReady,onTitle,onTimezone,accoun
       {expected_revision:saved.revision,state:captured}) : await storageRequest<SavedWorkspace>('/decisions','POST',
       {request_id:copy,state:captured})
     copyRequest.current=null
+    onSaved(record.state)
     setSaved(record); setSelected(record.id); address(record.id); setHistoryOffset(0); setHistorical(null)
     setMessage(`Saved workspace revision ${record.revision}. Changes made while saving still need another save.`)
     // Do not replace current inputs: edits made during the request must survive.
@@ -92,6 +94,7 @@ export function WorkspaceStorage({state,onLoad,onReady,onTitle,onTimezone,accoun
   }
   async function open() {
     if (!selected) return
+    if (hasUnsavedChanges && !window.confirm('Discard unsaved changes and open the selected workspace? Cancel to keep editing and save first.')) return
     const before=JSON.stringify(latestState.current)
     const record = await storageRequest<SavedWorkspace>(`/decisions/${selected}`)
     if (before !== JSON.stringify(latestState.current)) throw new Error('Inputs changed while opening the saved workspace. Review those changes, then open it again.')
