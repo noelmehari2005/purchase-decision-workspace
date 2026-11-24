@@ -4,6 +4,20 @@ Status: the first real encrypted staging snapshot was uploaded and its isolated 
 
 ## November 21 retention and scheduled receipt check
 
+Latest investigation, November 23: the owner still observes one probe upload version and no hide marker. Read-only dashboard inspection confirms the exact probe rule (hide 1/delete 1), broad archive rule (hide 27/delete 1), original November 20 upload date and disabled bucket Object Lock. The cause is not established. See [the current investigation](independent-controls-setup.md) and use the diagnostic below before claiming expiration or changing rules.
+
+### Read-only effective-rule and provider-clock diagnosis
+
+`PYTHON_DOTENV_DISABLED=1 .venv/bin/python -m backend.app.backup_retention --diagnose-probe` uses the existing **archive reader** keyID/applicationKey. It makes three scoped read-only calls: authorize, list the exact allowed bucket's metadata, and completely list versions of the known fictional probe. It downloads no object body and never calls an update, hide or delete endpoint. No Master credential, database password, new permission or Render deployment is needed.
+
+The safe report includes only applicable lifecycle fields, their effective minimum hide/delete ages, the probe's upload/hide timestamps, the version-list response's HTTP Date and age in that provider time. If that Date is absent, timing stays unverified; the local clock is not silently substituted. Object Lock/retention/legal-hold fields hidden by the reader's limited permissions are explicitly unknown, not interpreted as disabled. No raw provider response, authorization token or unrelated bucket metadata is printed. A result past the nominal daily processing window is investigation evidence, not an assertion of a provider SLA or proof of a provider defect.
+
+The original `--check-probe` command remains unchanged in behavior. Targeted retention/diagnostic/archive-reader tests: **20 passed**, including overlap/prefix handling, filtered permissions, missing provider time, wrong bucket, malformed/paginated responses, denied metadata access and redacted CLI failures. Actual API diagnosis remains pending owner execution; the archive reader already has the documented `listBuckets` capability, and the bucket request explicitly includes its allowed bucket ID.
+
+Primary references checked November 23: [B2 bucket metadata and restricted-key requests](https://www.backblaze.com/apidocs/b2-list-buckets), [version timestamps and permission-filtered lock fields](https://www.backblaze.com/apidocs/b2-list-file-versions), and [lifecycle overlap and daily processing](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules).
+
+### Original November 21 receipt and retention observation
+
 Read-only B2 inspection confirmed the original 311-byte fictional probe remains present, with upload time November 20 at 20:18 Pacific. The bucket still has both approved rules: `archives/` hide 27/delete 1, and the exact probe prefix hide 1/delete 1. No rule or file was changed. At roughly one day old, the probe has not yet completed its multi-day expiry window; absence/removal is not verified. A complete all-version check remains necessary once lifecycle processing has had time to finish. Overlapping prefixes apply the smallest non-null property values according to [B2 lifecycle documentation](https://www.backblaze.com/docs/cloud-storage-lifecycle-rules).
 
 B2 independently lists `archives/8d8d4971128a4c46ae6f02492a99618f.pdwbackup`, uploaded November 21 at 20:56 Pacific. A read-only Atlas query of `system_status` for `_id=backup_run_2026-11-22` confirmed `status=accepted`, 8,025 bytes, SHA-256 `64aaa40ec126afc32095da694c1a2bb3eb48b5f1b2a800762a91404b286e277c`, and `writer_rotation_due=false`. The record uses the UTC date, while the upload is dated November 21 in Pacific time. No application records, credentials or sessions were opened. This receipt supplied the independent expected fingerprint for the owner-run restore drill below.

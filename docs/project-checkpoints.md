@@ -28,6 +28,8 @@ Docker supplies disposable local databases for development and recovery exercise
 | Manual decision journey and persistence | Implemented needs assessment, comparisons, savings scenarios, revisioned workspaces and historical reviews. | [Manual flow](implementation-milestone-1.md), [persistence/history](implementation-milestone-2.md) |
 | Hosted authentication and ownership | Owner-tested approved/verified accounts, password-reset revocation and idle expiry. The latest disposable-account session and revision 2 survived refresh. | [Hosted account checks](hosted-account-checks.md), [latest rollout evidence](independent-controls-setup.md) |
 | Specification imports | Icecat review/import flow implemented and exercised in staging; manual completion remains available. Broad catalog coverage is not established. | [Import milestone](implementation-milestone-4.md) |
+| Frontend dependency review | Prior picomatch advisory withdrawn upstream. Owner's November 23 npm audit reported zero vulnerabilities; 35 frontend tests and production build passed. No package change was needed. | [Dated dependency review](dependency-review-2026-11-17.md) |
+| Backend dependency review | All 25 installed versions match the lockfile; no broken requirements. Owner-run pip-audit 2.10.1 reported no known vulnerabilities on November 23. | [Backend dependency review](backend-dependency-review-2026-11-23.md) |
 | Export and deletion | Saved-data export and account recovery implemented. Latest live test saved, updated and explicitly deleted one fictional workspace, which stayed absent after refresh. | [Export](implementation-milestone-5.md), [lifecycle](implementation-milestone-6.md), [journal rollout](independent-controls-setup.md) |
 | Scheduled checks and alerts | Signed external scheduling and independent Down/recovery email drills verified. Hosted maintenance remains **check-only**. | [Maintenance setup](scheduled-maintenance-setup.md), [backup scheduling](scheduled-backups-setup.md) |
 | Hosted email transport | A labeled backend test email reached the owner's inbox. Arbitrary-recipient lifecycle notices and automatic account cleanup remain separate verification work. | [Email test and limits](scheduled-maintenance-setup.md) |
@@ -52,12 +54,14 @@ The latest backend regression discovered **442 tests: 368 passed and 74 opt-in d
 
 The latest recovery tooling's targeted suite passed 26 tests. It covers newer-deletion suppression, pinned journal checks, rejection of hosted/existing/unowned restore targets, owned cleanup and redacted failure output. The owner then ran the actual off-site quarantine drill successfully. No production recovery or physical media-erasure claim follows from these results.
 
+On November 23 all 35 frontend tests and the production build passed. The owner reported a fresh npm audit with zero vulnerabilities, and the earlier specific advisory was independently confirmed withdrawn. The separate owner-run pip-audit 2.10.1 scan of the pinned backend requirements also reported no known vulnerabilities. These dated dependency checks do not replace broader application-security assessment; distribution hashes remain a reproducibility improvement.
+
 ## Remaining checkpoints
 
 1. Observe a real automatic epoch rotation, verify preserved controls and confirm alert behavior for operational failures.
 2. Resolve the probe-expiration investigation, separately review/approve controls-prefix retention, and collect actual version-removal evidence.
 3. Follow the [operator checklist](operator-checklist.md) for credential renewal, failed/ambiguous jobs and reviewed recovery; fill actual renewal dates privately and verify the remaining operating gates. Keep credentials in the password manager and provider secret stores.
-4. Complete the broader release review: independent usability, remaining accessibility/dependency checks, notification-recipient coverage and account-cleanup verification before expanding the deployment's promises or audience.
+4. Continue the [account accessibility checkpoint](account-accessibility-checks.md) (initial keyboard pass found and corrected recovery-error focus loss locally; remaining coverage is recorded there), then complete the broader release review: independent usability, remaining accessibility checks, notification-recipient coverage and account-cleanup verification before expanding the deployment's promises or audience. Refresh dependency audits again when dependencies change or before a later release.
 
 ## Where to continue reading
 
