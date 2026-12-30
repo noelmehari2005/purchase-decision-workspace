@@ -17,6 +17,7 @@ from bson import BSON
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC=b'PDWBACKUP1\0'
+ROLE_MAGIC=b'PDWBACKUP2\0'
 COLLECTIONS=('users','decisions','snapshots','deletion_ledger')
 RETENTION_SECONDS=30*86400
 MAX_BYTES=32*1024*1024
@@ -73,6 +74,9 @@ def validate_marker(row):
 
 
 def seal(collections,key,source_id,clock=None):
+    if isinstance(collections,dict) and any(name in collections for name in ('evidence_records_v3','evidence_heads_v3')):
+        from .role_archive import seal as seal_roles
+        return seal_roles(collections,key,source_id,clock)
     stamp=time.time() if clock is None else clock
     validate_collections(collections)
     if not isinstance(key,bytes) or len(key)!=32 or not isinstance(source_id,str) or not source_id:
@@ -87,6 +91,9 @@ def seal(collections,key,source_id,clock=None):
 
 
 def open_archive(blob,key,clock=None):
+    if isinstance(blob,bytes) and blob.startswith(ROLE_MAGIC):
+        from .role_archive import open_archive as open_roles
+        return open_roles(blob,key,clock)
     stamp=time.time() if clock is None else clock
     if not isinstance(blob,bytes) or not len(MAGIC)+28<=len(blob)<=MAX_BYTES+len(MAGIC)+28 or not blob.startswith(MAGIC):
         raise BackupError('Invalid archive envelope.')
@@ -110,7 +117,10 @@ def open_archive(blob,key,clock=None):
 def restore_plan(payload,controls,clock=None):
     """Apply a fresh, separate current control set before writing any restored data."""
     stamp=time.time() if clock is None else clock
-    validate_collections(payload['collections'])
+    if payload.get('version')==2:
+        from .role_archive import validate
+        validate(payload['collections'])
+    else:validate_collections(payload['collections'])
     if not finite(payload.get('expires_at')) or stamp>=payload['expires_at']:
         raise BackupError('Expired archive cannot be restored.')
     if (not isinstance(controls,dict) or controls.get('source_id')!=payload.get('source_id') or
@@ -127,6 +137,9 @@ def _suppression_plan(payload,current,stamp):
     The offline journal caller is quarantine-only and grants no live authority.
     Never construct a fake fresh captured_at to use the online entry point.
     """
+    if payload.get('version')==2:
+        from .role_archive import quarantine
+        return quarantine(payload,current,stamp)
     validate_collections(payload['collections'])
     if not finite(stamp) or not finite(payload.get('expires_at')) or stamp>=payload['expires_at']:
         raise BackupError('Expired archive cannot be restored.')
@@ -186,14 +199,20 @@ def restore_test_database(target,plan,exercise_owner=None):
     """Only a brand-new disposable target can be written by this prototype."""
     if not re.fullmatch(r'pdw_restore_test_[0-9a-f]{32}',target.name):
         raise BackupError('Restore target must be a disposable test database.')
-    validate_collections(plan)
+    names=COLLECTIONS
+    if isinstance(plan,dict) and any(name in plan for name in ('evidence_records_v3','evidence_heads_v3')):
+        from .role_archive import COLLECTIONS as names, validate_quarantine
+        validate_quarantine(plan)
+    else:validate_collections(plan)
     if target.list_collection_names():raise BackupError('Restore target is not empty.')
     # Atomic reservation prevents two operators from restoring into one target.
     target.create_collection('restore_manifest')
     target.restore_manifest.insert_one({'_id':'quarantine','status':'writing','live_access':False,'exercise_owner':exercise_owner})
     try:
-        for name in COLLECTIONS:
+        for name in names:
             if plan[name]:target[name].insert_many(deepcopy(plan[name]))
+        if 'evidence_records_v3' in plan:
+            target['evidence_records_v3'].create_index([('partition',1),('record_id',1)],unique=True)
         from .repositories import MongoRepository
         from .identity import IdentityStore
         from .lifecycle import AccountLifecycle

@@ -58,7 +58,15 @@ def download_archive(file_name,expected_sha256,key_id,application_key,*,client_f
 def verify_local_restore(target,plan):
     from .repositories import MongoRepository
     from .workspaces import StorageError, WorkspaceState
-    for name in COLLECTIONS:
+    names=COLLECTIONS
+    if isinstance(plan,dict) and any(name in plan for name in ('evidence_records_v3','evidence_heads_v3')):
+        from .role_archive import COLLECTIONS as names, validate_quarantine
+        validate_quarantine(plan)
+        indexes=target['evidence_records_v3'].index_information()
+        if not any(index.get('unique') is True and list(index.get('key',[]))==[('partition',1),('record_id',1)]
+                   and not index.get('partialFilterExpression') and not index.get('sparse') for index in indexes.values()):
+            raise BackupError('Restored role storage unique index is missing.')
+    for name in names:
         actual=list(target[name].find({}).sort('_id',1))
         expected=sorted(plan[name],key=lambda row:row['_id'])
         if actual!=expected:raise BackupError('Restored records differ from the suppression plan.')

@@ -130,6 +130,12 @@ class JournaledControls:
         return self.db.deletion_ledger.find_one({'_id':key},dict.fromkeys(MARKER_FIELDS,1),
             **({'session':session} if session is not None else {}))
 
+    def _private_empty(self,owner,session=None):
+        from .role_records import private_records_exist
+        return (all(self.db[name].count_documents({'owner_id':owner},limit=1,maxTimeMS=5000,session=session)==0
+                    for name in ('decisions','snapshots','import_receipts','import_limits','app_sessions'))
+                and not private_records_exist(self.db,owner,session=session))
+
     def register(self,owner,issuer,subject,email,verified,stamp):
         if self.db.users.find_one({'_id':owner}):return
         after={'_id':owner,'state':'active'}
@@ -182,13 +188,19 @@ class JournaledControls:
     def delete_workspace(self,owner,decision_id,expected):
         row=self.db.decisions.find_one({'_id':owner+':'+decision_id,'owner_id':owner})
         if not row:raise StorageError(404,'not_found','This workspace was not found.')
-        if row.get('deleted') is True:return  # Idempotent; never invent a new marker.
+        if row.get('deleted') is True:
+            self.check_workspace_cleanup(row)
+            from .role_records import assert_supported_database
+            assert_supported_database(self.db)
+            return  # Idempotent; never invent a new marker.
         if row.get('revision')!=expected:raise StorageError(409,'revision_conflict','Reopen and review the workspace before deleting.')
         user=self.db.users.find_one({'_id':owner})
         if not user or user.get('state')!='active':raise StorageError(403,'account_restricted','This account cannot delete ordinary workspaces.')
         stamp=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
         marker={'_id':'workspace:'+row['_id'],'kind':'workspace','owner_id':owner,'decision_id':decision_id,'deleted_at':stamp}
         def mutate(session):
+            from .role_records import assert_supported_database
+            assert_supported_database(self.db,session=session)
             result=self.db.decisions.update_one({'_id':row['_id'],'owner_id':owner,'revision':expected,'deleted':{'$ne':True}},
                 {'$set':{'deleted':True,'deleted_at':stamp,'cleanup_checked_at':stamp},'$unset':{'state':''}},session=session)
             if not result.matched_count:return MutationResult(False,StorageError(409,'revision_conflict','The workspace changed before deletion.'))
@@ -196,6 +208,8 @@ class JournaledControls:
             self.db.snapshots.delete_many({'owner_id':owner,'decision_id':decision_id},session=session)
             return MutationResult(True)
         def verify(session,intent,applied):
+            from .role_records import assert_supported_database
+            assert_supported_database(self.db,session=session)
             current=self.db.decisions.find_one({'_id':row['_id'],'owner_id':owner},session=session)
             if self._user(owner,session)!=intent['before']:return False
             if applied:return (current is not None and current.get('deleted') is True and 'state' not in current and
@@ -235,12 +249,13 @@ class JournaledControls:
                         self.db.deletion_ledger.update_one({'_id':marker['_id']},{'$setOnInsert':marker},upsert=True,session=session)
                         for name in ('decisions','snapshots','import_receipts','import_limits','app_sessions'):
                             self.db[name].delete_many({'owner_id':owner},session=session)
+                        from .role_records import cleanup_database
+                        cleanup_database(self.db,owner,session=session)
                         return MutationResult(True,True)
                     def verify(session,intent,applied):
                         if self._user(owner,session)!=(intent['after'] if applied else intent['before']):return False
-                        return (not applied or (self._marker(marker['_id'],session)==marker and all(
-                            self.db[name].count_documents({'owner_id':owner},session=session)==0
-                            for name in ('decisions','snapshots','import_receipts','import_limits','app_sessions'))))
+                        return (not applied or (self._marker(marker['_id'],session)==marker
+                                               and self._private_empty(owner,session)))
                     if not self._run(lambda state:self._intent(state,'begin_purge',original,after,markers=[marker]),mutate,verify):continue
                 else:
                     row=self.db.users.find_one_and_update({'_id':owner,'state':'purging','deletion_id':original['deletion_id'],
@@ -249,14 +264,15 @@ class JournaledControls:
                     if not row:continue
                 current=self.db.users.find_one({'_id':owner,'state':'purging','purge_lease':lease})
                 if not current:raise ControlChangeError('Account purge lease changed.')
+                from .role_records import cleanup_database
+                cleanup_database(self.db,owner)
                 state=self.coordinator().current_state()
                 if {r['_id']:r for r in state['users']}.get(owner)!=project_user(current):raise ControlChangeError('Purge policy differs.')
                 marker=self._marker('account:'+owner)
                 if (not marker or 'active_purged_at' not in marker or 'backup_removal_due' not in marker or
                         marker!={r['_id']:r for r in state['deletion_ledger']}.get('account:'+owner)):
                     raise ControlChangeError('Purge cutoff differs.')
-                if any(self.db[name].count_documents({'owner_id':owner},maxTimeMS=5000)
-                       for name in ('decisions','snapshots','import_receipts','import_limits','app_sessions')):
+                if not self._private_empty(owner):
                     raise ControlChangeError('Private account records still require verified cleanup.')
                 if progress:progress()
                 delete_identity(current['subject'])
@@ -264,13 +280,17 @@ class JournaledControls:
                 completed={**marker,'completed_at':finished}
                 after={'_id':owner,'state':'deleted'}
                 def finish_mutation(session):
+                    if not self._private_empty(owner,session):
+                        raise ControlChangeError('Private account records still require verified cleanup.')
                     result=self.db.users.replace_one({'_id':owner,'state':'purging','deletion_id':current['deletion_id'],'purge_lease':lease},
                         {**after,'deleted_at':finished,'lifecycle_version':secrets.token_hex(16)},session=session)
                     if not result.matched_count:return MutationResult(False,False)
                     self.db.deletion_ledger.update_one({'_id':completed['_id']},{'$set':{'completed_at':finished}},session=session)
                     return MutationResult(True,True)
                 def finish_verify(session,intent,applied):
-                    return self._user(owner,session)==(intent['after'] if applied else intent['before']) and self._marker(completed['_id'],session)==(completed if applied else marker)
+                    return (self._private_empty(owner,session) and
+                            self._user(owner,session)==(intent['after'] if applied else intent['before']) and
+                            self._marker(completed['_id'],session)==(completed if applied else marker))
                 if self._run(lambda state:self._intent(state,'finish_purge',current,after,markers=[completed]),finish_mutation,finish_verify):counts['completed']+=1
             except Exception:
                 self.db.users.update_one({'_id':owner,'state':'purging','purge_lease':lease},{'$set':{'purge_lease_until':stamp+60}})

@@ -99,6 +99,10 @@ class AccountLifecycle:
                 for name in ('decisions','snapshots','import_receipts','import_limits','app_sessions'):
                     if progress:progress()
                     self.database[name].delete_many({'owner_id':owner})
+                from .role_records import cleanup_database,private_records_exist
+                cleanup_database(self.database,owner)
+                if private_records_exist(self.database,owner):
+                    raise StorageError(503,'role_cleanup_incomplete','Account role cleanup could not be verified.')
                 # Store this once: retries must not move the backup deadline.
                 self.ledger.update_one({'_id':'account:'+owner,'active_purged_at':{'$exists':False}},
                     {'$set':{'active_purged_at':stamp,'backup_removal_due':stamp+RECOVERY_SECONDS}})
@@ -106,6 +110,8 @@ class AccountLifecycle:
                     {'$unset':{'email':'','email_verified':'','deletion_notice':''}})
                 if progress:progress()
                 delete_identity(user['subject'])
+                if private_records_exist(self.database,owner):
+                    raise StorageError(503,'role_cleanup_incomplete','Account role cleanup could not be verified.')
                 # Keep only a suppression marker, never an email/provider identity.
                 self.users.replace_one({'_id':owner,'state':'purging','deletion_id':user['deletion_id'],'purge_lease':lease},
                     {'_id':owner,'state':'deleted','deleted_at':stamp,'lifecycle_version':secrets.token_hex(16)})

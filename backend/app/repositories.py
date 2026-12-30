@@ -148,6 +148,8 @@ class MongoRepository:
         if controls is not None:return controls.delete_workspace(owner,decision_id,expected)
         row=self.decisions.find_one({'_id':f'{owner}:{decision_id}','owner_id':owner})
         if not row:raise StorageError(404,'not_found','This workspace was not found.')
+        from .role_records import assert_supported_database
+        assert_supported_database(self.database)
         if row.get('deleted') is not True:
             row=self.decisions.find_one_and_update({'_id':f'{owner}:{decision_id}','owner_id':owner,
                 'revision':expected,'deleted':{'$ne':True}},
@@ -157,6 +159,8 @@ class MongoRepository:
         self._cleanup_workspace(row)
 
     def _cleanup_workspace(self, row):
+        from .role_records import assert_supported_database
+        assert_supported_database(self.database)
         from .control_hooks import configured_controls
         controls=configured_controls(self.database)
         if controls is not None:controls.check_workspace_cleanup(row)

@@ -10,14 +10,15 @@ from backend.app import backup_capture as capture
 class CaptureTests(unittest.TestCase):
     def setUp(self):
         self.database=MagicMock();self.db=self.database.with_options.return_value
-        self.collections={name:MagicMock() for name in archive.COLLECTIONS}
+        self.names=(*archive.COLLECTIONS,'evidence_heads_v3','evidence_records_v3')
+        self.collections={name:MagicMock() for name in self.names}
         self.db.__getitem__.side_effect=self.collections.__getitem__
         self.session=self.database.client.start_session.return_value.__enter__.return_value
-        self.rows={name:[] for name in archive.COLLECTIONS}
+        self.rows={name:[] for name in self.names}
         self.rows['users']=[{'_id':'fixture','state':'active'}]
         self.rows['decisions']=[{'_id':'fixture:work','owner_id':'fixture','id':'work','state':{'title':'fictional'}}]
         self.cursors={}
-        for name in archive.COLLECTIONS:
+        for name in self.names:
             cursor=MagicMock()
             cursor.__enter__.return_value=cursor
             cursor.__iter__.side_effect=lambda name=name:iter(self.rows[name])
@@ -28,10 +29,10 @@ class CaptureTests(unittest.TestCase):
         before=deepcopy(self.rows)
         blob=capture.capture_archive(self.database,b'k'*32,'fixture',clock=1_795_000_000)
         result=archive.open_archive(blob,b'k'*32,clock=1_795_000_000)
-        self.assertEqual(result['collections'],before);self.assertEqual(self.rows,before)
+        self.assertEqual(result['collections'],{name:before[name] for name in archive.COLLECTIONS});self.assertEqual(self.rows,before)
         self.database.client.start_session.assert_called_once_with(snapshot=True)
-        self.assertEqual(self.db.__getitem__.call_args_list[-4:],[unittest.mock.call(n) for n in archive.COLLECTIONS])
-        for name in archive.COLLECTIONS:
+        self.assertEqual(self.db.__getitem__.call_args_list[-6:],[unittest.mock.call(n) for n in self.names])
+        for name in self.names:
             self.db[name].find.assert_called_once_with({},session=self.session)
         # All source operations are reads; no generic write helper is used.
         self.assertFalse(any(any(op in str(call) for op in ('insert','update','delete','drop')) for call in self.database.mock_calls))

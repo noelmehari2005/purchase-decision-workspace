@@ -22,8 +22,9 @@ class SourceVerifier:
         self.markers={row['_id']:deepcopy(row) for row in before_state['deletion_ledger']}
 
     def _empty(self,owner,session):
-        return all(self.db[name].count_documents({'owner_id':owner},limit=1,session=session)==0
-                   for name in PRIVATE_COLLECTIONS)
+        from .role_records import private_records_exist
+        return (all(self.db[name].count_documents({'owner_id':owner},limit=1,session=session)==0
+                    for name in PRIVATE_COLLECTIONS) and not private_records_exist(self.db,owner,session=session))
 
     def __call__(self,session,intent,applied):
         if session is None or type(applied) is not bool:return False
@@ -46,6 +47,8 @@ class SourceVerifier:
             return (isinstance(issuer,str) and bool(issuer) and isinstance(subject,str) and bool(subject) and
                     owner=='user_'+hashlib.sha256((issuer+'\0'+subject).encode()).hexdigest())
         if op=='workspace_delete':
+            from .role_records import assert_supported_database
+            assert_supported_database(self.db,session=session)
             decision=intent['decision_id'];key=owner+':'+decision
             workspace=self.db.decisions.find_one({'_id':key},session=session)
             if workspace is None or workspace.get('owner_id')!=owner or workspace.get('id')!=decision:return False
