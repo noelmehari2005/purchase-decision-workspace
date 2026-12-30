@@ -67,7 +67,7 @@ class LifecycleApiTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/v1/account/restore',json={}).status_code,401)
         self.authenticate()
         self.store.session.return_value=None
-        self.store.session.side_effect=lambda *a,**k:({'csrf':'csrf-a','auth_time':time.time()-301},{'_id':'a','subject':'auth0|a','email_verified':True,'state':'active'})
+        self.store.session.side_effect=lambda *a,**k:({'csrf':'csrf-a','auth_time':time.time()-301},{'_id':'a','issuer':self.source.config.issuer,'subject':'auth0|a','email_verified':True,'state':'active'})
         with patch.object(lifecycle_api,'lifecycle') as service:
             result=self.client.post('/api/v1/account/restore',headers={'X-PDW-CSRF':'csrf-a'},json={})
             self.assertEqual(result.status_code,401);self.assertEqual(result.json()['code'],'reauth_required');service.assert_not_called()

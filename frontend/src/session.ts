@@ -19,3 +19,9 @@ export function workspaceIdentity(status:SessionStatus):string {
 export function requiresSignIn(code:string):boolean {
   return ['session_required','session_expired','session_revoked','fresh_auth_required'].includes(code)
 }
+
+/** Scope every authenticated account operation, including recovery-only sessions. */
+export function accountSessionIdentity(status:SessionStatus|null):string {
+  if(!status||status.mode!=='auth0'||!status.authenticated)return status?.mode==='local'?'local':'demo'
+  return JSON.stringify([status.user?.id||null,status.csrf||null,status.verified===true,status.account_state||'active'])
+}

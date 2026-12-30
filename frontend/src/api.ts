@@ -19,6 +19,7 @@ export async function requestEvaluation(payload: unknown, signal: AbortSignal): 
 let sessionCsrf:string|null=null
 let contextVersion=0
 export function sessionContextVersion() {return contextVersion}
+export function invalidateSessionContext() {contextVersion++}
 export function setSessionContext(csrf:string|null) {if(sessionCsrf!==csrf)contextVersion++;sessionCsrf=csrf}
 
 export class StorageRequestError extends Error {

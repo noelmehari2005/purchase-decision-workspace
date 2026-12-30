@@ -2,7 +2,7 @@ import {DeleteWorkspace} from './DeleteWorkspace'
 import {ExportControls} from './ExportControls'
 import {SourceEvidence} from './ImportPanel'
 import {useEffect, useRef, useState} from 'react'
-import {storageRequest} from './api'
+import {sessionContextVersion,storageRequest} from './api'
 import {money} from './model'
 import type {SavedReview, SavedWorkspace, WorkspaceState} from './model'
 import {PlanSummary, TextField} from './components'
@@ -39,24 +39,30 @@ export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady
   const snapshotRequest = useRef<{revision:number;id:string}|null>(null)
   const callbacks = useRef({onLoad,onReady})
   callbacks.current = {onLoad,onReady}
+  const alive = useRef(true)
+  // Account changes invalidate completions before React unmounts this instance.
+  const sessionVersion = useRef(sessionContextVersion())
+  const active = () => alive.current && sessionVersion.current===sessionContextVersion()
   const dirty = !saved || JSON.stringify(saved.state) !== JSON.stringify(state)
+
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
 
   useEffect(()=>{
     let disposed = false
     async function start() {
       try {
         const list = await storageRequest<{items:Summary[]}>('/decisions')
-        if (disposed) return
+        if (disposed || !active()) return
         setItems(list.items)
         const id = initialId()
         if (id) {
           const record = await storageRequest<SavedWorkspace>(`/decisions/${encodeURIComponent(id)}`)
-          if (disposed) return
+          if (disposed || !active()) return
           callbacks.current.onLoad(record.state); setSaved(record); setSelected(record.id)
           setMessage(`Opened saved revision ${record.revision}.`)
         } else setMessage('Local storage connected. Save your workspace when ready.')
-      } catch (err) {if (!disposed) {setError((err as Error).message); setMessage('Your edits are not saved automatically.')}}
-      finally {if (!disposed) {setInitializing(false); callbacks.current.onReady()}}
+      } catch (err) {if (!disposed && active()) {setError((err as Error).message); setMessage('Your edits are not saved automatically.')}}
+      finally {if (!disposed && active()) {setInitializing(false); callbacks.current.onReady()}}
     }
     void start()
     return ()=>{disposed=true}
@@ -66,15 +72,15 @@ export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady
     let disposed=false
     if (!saved) {setReviews([]); return}
     storageRequest<{items:ReviewSummary[]}>(`/decisions/${saved.id}/snapshots?offset=${historyOffset}&limit=10`)
-      .then(data=>{if (!disposed) setReviews(data.items)})
-      .catch(err=>{if (!disposed) setError(err.message)})
+      .then(data=>{if (!disposed && active()) setReviews(data.items)})
+      .catch(err=>{if (!disposed && active()) setError(err.message)})
     return ()=>{disposed=true}
   },[saved,historyOffset])
 
   async function run(action:()=>Promise<void>) {
-    if (busy) return
+    if (busy || !active()) return
     setBusy(true); setError('')
-    try {await action()} catch(err) {setError((err as Error).message)} finally {setBusy(false)}
+    try {await action()} catch(err) {if (active()) setError((err as Error).message)} finally {if (active()) setBusy(false)}
   }
   async function save(asCopy=false) {
     if (asCopy && !copyRequest.current) copyRequest.current=crypto.randomUUID()
@@ -83,12 +89,14 @@ export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady
     const record = saved && !asCopy ? await storageRequest<SavedWorkspace>(`/decisions/${saved.id}`,'PATCH',
       {expected_revision:saved.revision,state:captured}) : await storageRequest<SavedWorkspace>('/decisions','POST',
       {request_id:copy,state:captured})
+    if (!active()) return
     copyRequest.current=null
     onSaved(record.state)
     setSaved(record); setSelected(record.id); address(record.id); setHistoryOffset(0); setHistorical(null)
     setMessage(`Saved workspace revision ${record.revision}. Changes made while saving still need another save.`)
     // Do not replace current inputs: edits made during the request must survive.
     const list = await storageRequest<{items:Summary[]}>(`/decisions?offset=${offset}&limit=10`)
+    if (!active()) return
     setItems(list.items)
     return record
   }
@@ -97,12 +105,14 @@ export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady
     if (hasUnsavedChanges && !window.confirm('Discard unsaved changes and open the selected workspace? Cancel to keep editing and save first.')) return
     const before=JSON.stringify(latestState.current)
     const record = await storageRequest<SavedWorkspace>(`/decisions/${selected}`)
+    if (!active()) return
     if (before !== JSON.stringify(latestState.current)) throw new Error('Inputs changed while opening the saved workspace. Review those changes, then open it again.')
     onLoad(record.state); setSaved(record); address(record.id); setHistorical(null); setHistoryOffset(0)
     setMessage(`Opened saved revision ${record.revision}.`)
   }
   async function page(next:number) {
     const list = await storageRequest<{items:Summary[]}>(`/decisions?offset=${next}&limit=10`)
+    if (!active()) return
     setItems(list.items); setOffset(next)
   }
   async function capture() {
@@ -111,8 +121,10 @@ export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady
       snapshotRequest.current = {revision:saved.revision,id:crypto.randomUUID()}
     const snapshot = await storageRequest<SavedReview>(`/decisions/${saved.id}/snapshots`,'POST',
       {expected_revision:saved.revision,request_id:snapshotRequest.current.id})
+    if (!active()) return
     setHistorical(snapshot); setHistoryOffset(0)
     const list = await storageRequest<{items:ReviewSummary[]}>(`/decisions/${saved.id}/snapshots?offset=0&limit=10`)
+    if (!active()) return
     setReviews(list.items); setMessage(`Saved a historical review of revision ${snapshot.decision_revision}.`)
   }
   return <section className="surface workspace-storage" aria-label="Saved workspace">
@@ -140,7 +152,7 @@ export function WorkspaceStorage({state,onLoad,onSaved,hasUnsavedChanges,onReady
       {dirty && <p className="hint">Save workspace changes first to capture that exact revision.</p>}
       {!reviews.length && <p className="hint">No saved reviews on this page.</p>}
       <ul>{reviews.map(review=><li key={review.id}><button className="quiet" type="button" disabled={busy} onClick={()=>void run(async()=>{
-        const result=await storageRequest<SavedReview>(`/decisions/${saved.id}/snapshots/${review.id}`);setHistorical(result)
+        const result=await storageRequest<SavedReview>(`/decisions/${saved.id}/snapshots/${review.id}`);if(active())setHistorical(result)
       })}>View revision {review.decision_revision} · {new Date(review.created_at).toLocaleString()}</button></li>)}</ul>
       <div className="button-row"><button type="button" disabled={busy || historyOffset===0} onClick={()=>setHistoryOffset(Math.max(0,historyOffset-10))}>Newer reviews</button>
         <button type="button" disabled={busy || reviews.length<10} onClick={()=>setHistoryOffset(historyOffset+10)}>Older reviews</button></div>
