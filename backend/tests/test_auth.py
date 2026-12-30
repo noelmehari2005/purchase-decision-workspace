@@ -121,7 +121,7 @@ class AuthApiTests(unittest.TestCase):
             if token not in ('a','b','unverified'):raise StorageError(401,'session_required','Sign in first.')
             owner='owner-'+token
             return {'auth_time':time.time(),'csrf':'csrf-'+token,'owner_id':owner,'last_active':time.time(),'absolute_until':time.time()+86400}, \
-                   {'_id':owner,'subject':'auth0|'+token,'email':token+'@example.com','email_verified':token!='unverified'}
+                   {'_id':owner,'issuer':self.source.config.issuer,'subject':'auth0|'+token,'email':token+'@example.com','email_verified':token!='unverified'}
         self.store.session.side_effect=session
         self.store.refresh_profile.side_effect=lambda user,profile,record:user
         self.patches=[patch.object(auth_api,'identity_store',return_value=self.store),patch.object(auth_api,'provider',return_value=self.source)]

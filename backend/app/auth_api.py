@@ -98,7 +98,12 @@ def csrf_check(request,session):
 def checked_session(request,store,source,allow_pending=False):
     from pymongo.errors import PyMongoError
     try:
-        record,user=store.session(session_token(request),allow_pending=True) if allow_pending else store.session(session_token(request))
+        token=session_token(request)
+        record,user=store.session(token,allow_pending=True) if allow_pending else store.session(token)
+        # A saved session cannot move to a different provider after configuration changes.
+        if user.get('issuer')!=source.config.issuer:
+            store.revoke(token)
+            raise StorageError(401,'session_revoked','Sign in again to access saved work.')
         user=store.refresh_profile(user,source.profile(user['subject']),record)
         check_tester(user)
         return record,user
